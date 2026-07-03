@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Hanzi Trainer</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://unpkg.com/hanzi-writer@3.7.3/dist/hanzi-writer.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: var(--tg-theme-bg-color, #f0f2f5);
+            font-family: system-ui, -apple-system, sans-serif;
+            padding: 12px;
+        }
+        .container {
+            text-align: center;
+            padding: 20px 16px;
+            padding-bottom: 30px;
+            width: 100%;
+            max-width: 420px;
+            background: var(--tg-theme-secondary-bg-color, white);
+            border-radius: 20px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        }
+        h2 {
+            font-size: 20px;
+            font-weight: 600;
+            margin-top: 0;
+            color: var(--tg-theme-text-color, #1a1a1a);
+        }
+        .search-area {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+        .search-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        .search-row input {
+            flex: 1;
+            padding: 10px 14px;
+            font-size: 20px;
+            border: 1px solid var(--tg-theme-hint-color, #d0d7e0);
+            border-radius: 12px;
+            background: var(--tg-theme-bg-color, #fafafa);
+            color: var(--tg-theme-text-color, #1a1a1a);
+            outline: none;
+            text-align: center;
+            min-width: 0;
+        }
+        .search-row input:focus {
+            border-color: var(--tg-theme-button-color, #1a73e8);
+        }
+        .search-row button {
+            padding: 10px 18px;
+            font-size: 16px;
+            font-weight: 500;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            background: var(--tg-theme-button-color, #1a73e8);
+            color: var(--tg-theme-button-text-color, white);
+            transition: 0.2s;
+            white-space: nowrap;
+        }
+        .search-row button:active {
+            transform: scale(0.94);
+        }
+        .char-hint {
+            font-size: 14px;
+            color: var(--tg-theme-hint-color, #6c7a8a);
+            margin: 0;
+            text-align: left;
+        }
+        #target {
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            background: var(--tg-theme-bg-color, #fafafa);
+            border-radius: 14px;
+            border: 1px solid var(--tg-theme-hint-color, #d0d7e0);
+            cursor: crosshair;
+        }
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            justify-content: center;
+            margin-top: 12px;
+        }
+        .controls button {
+            background: var(--tg-theme-secondary-bg-color, #eef1f5);
+            border: none;
+            border-radius: 40px;
+            padding: 10px 18px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: 0.2s;
+            color: var(--tg-theme-text-color, #1a1a1a);
+            flex: 1 0 auto;
+            min-width: 80px;
+        }
+        .controls button:active {
+            transform: scale(0.94);
+        }
+        .btn-primary {
+            background: var(--tg-theme-button-color, #1a73e8) !important;
+            color: var(--tg-theme-button-text-color, white) !important;
+        }
+        .btn-danger {
+            background: var(--tg-theme-destructive-bg-color, #e74c3c) !important;
+            color: white !important;
+        }
+        .status {
+            margin-top: 12px;
+            font-size: 14px;
+            color: var(--tg-theme-hint-color, #6c7a8a);
+            min-height: 20px;
+        }
+        .error {
+            color: var(--tg-theme-destructive-bg-color, #e74c3c);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>✍️ Hanzi Trainer</h2>
+
+    <div class="search-area">
+        <div class="search-row">
+            <input id="char-input" type="text" placeholder="Введите иероглиф" value="你">
+            <button id="load-btn">Показать</button>
+        </div>
+        <p class="char-hint">Введите иероглиф (или наберите пиньинь и выберите вариант)</p>
+    </div>
+
+    <div id="target"></div>
+
+    <div class="controls">
+        <button id="play-btn" class="btn-primary">▶ Анимация</button>
+        <button id="quiz-btn">✍️ Обвести</button>
+        <button id="clear-btn">🗑 Очистить</button>
+    </div>
+
+    <div id="status" class="status">Введите иероглиф и нажмите «Показать»</div>
+</div>
+
+<script>
+    // --- Telegram SDK ---
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+        tg.expand();
+        tg.ready();
+        const tp = tg.themeParams;
+        document.documentElement.style.setProperty('--tg-theme-bg-color', tp.bg_color || '#f0f2f5');
+        document.documentElement.style.setProperty('--tg-theme-secondary-bg-color', tp.secondary_bg_color || '#ffffff');
+        document.documentElement.style.setProperty('--tg-theme-text-color', tp.text_color || '#1a1a1a');
+        document.documentElement.style.setProperty('--tg-theme-hint-color', tp.hint_color || '#6c7a8a');
+        document.documentElement.style.setProperty('--tg-theme-button-color', tp.button_color || '#1a73e8');
+        document.documentElement.style.setProperty('--tg-theme-button-text-color', tp.button_text_color || '#ffffff');
+        document.documentElement.style.setProperty('--tg-theme-destructive-bg-color', tp.destructive_bg_color || '#e74c3c');
+
+        // --- MainButton ---
+        tg.MainButton.setText('✖ Закрыть');
+        tg.MainButton.show();
+        tg.MainButton.onClick(function() {
+            tg.close();
+        });
+    }
+
+    // --- Hanzi Writer ---
+    let currentChar = '你';
+    let currentMode = 'animate';
+    let writer = null;
+    const statusEl = document.getElementById('status');
+    let isComposing = false;
+
+    function getTargetSize() {
+        const el = document.getElementById('target');
+        return el.clientWidth || 400;
+    }
+
+    function destroyWriter() {
+        if (writer) {
+            try { writer.destroy(); } catch (e) {}
+            writer = null;
+        }
+        document.getElementById('target').innerHTML = '';
+    }
+
+    function createWriter(char, mode) {
+        if (!char || char.length !== 1 || char.charCodeAt(0) < 0x4E00 || char.charCodeAt(0) > 0x9FAF) {
+            statusEl.textContent = '⚠️ Введите один китайский иероглиф';
+            statusEl.className = 'status error';
+            return false;
+        }
+
+        destroyWriter();
+        const target = document.getElementById('target');
+        const size = getTargetSize();
+        const baseOptions = {
+            width: size,
+            height: size,
+            padding: 10,
+            strokeAnimationSpeed: 3,
+            delayBetweenStrokes: 400,
+            strokeColor: '#1a73e8',
+            outlineColor: '#c5cbd4',
+            showOutline: true,
+        };
+
+        try {
+            if (mode === 'quiz') {
+                writer = HanziWriter.create('target', char, {
+                    ...baseOptions,
+                    onQuizComplete: function(mistakes) {
+                        const msg = mistakes === 0 ? '🎉 Отлично! Без ошибок!' : `⚠️ Ошибок: ${mistakes}`;
+                        statusEl.textContent = msg;
+                        statusEl.className = 'status';
+                    }
+                });
+                writer.quiz();
+                statusEl.textContent = `Обведите «${char}»`;
+                statusEl.className = 'status';
+            } else {
+                writer = HanziWriter.create('target', char, baseOptions);
+                writer.animateCharacter();
+                statusEl.textContent = `Анимация «${char}»`;
+                statusEl.className = 'status';
+            }
+            currentChar = char;
+            currentMode = mode;
+            return true;
+        } catch (e) {
+            statusEl.textContent = '⚠️ Не удалось загрузить иероглиф. Попробуйте другой.';
+            statusEl.className = 'status error';
+            return false;
+        }
+    }
+
+    function loadCharacter() {
+        const input = document.getElementById('char-input');
+        const char = input.value.trim();
+        createWriter(char, 'animate');
+    }
+
+    // --- События ---
+    document.getElementById('load-btn').addEventListener('click', loadCharacter);
+
+    const input = document.getElementById('char-input');
+
+    input.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if (!isComposing) {
+                loadCharacter();
+            }
+        }
+    });
+
+    input.addEventListener('compositionstart', function() {
+        isComposing = true;
+    });
+
+    input.addEventListener('compositionend', function() {
+        isComposing = false;
+        const char = this.value.trim();
+        if (char.length === 1 && char.charCodeAt(0) >= 0x4E00 && char.charCodeAt(0) <= 0x9FAF) {
+            createWriter(char, 'animate');
+        }
+    });
+
+    input.addEventListener('input', function() {
+        const char = this.value.trim();
+        if (!char || char.length !== 1 || char.charCodeAt(0) < 0x4E00 || char.charCodeAt(0) > 0x9FAF) {
+            statusEl.textContent = 'Введите иероглиф и нажмите «Показать»';
+            statusEl.className = 'status';
+        }
+    });
+
+    document.getElementById('play-btn').addEventListener('click', function() {
+        createWriter(currentChar, 'animate');
+    });
+
+    document.getElementById('quiz-btn').addEventListener('click', function() {
+        createWriter(currentChar, 'quiz');
+    });
+
+    document.getElementById('clear-btn').addEventListener('click', function() {
+        if (writer) {
+            if (currentMode === 'quiz') {
+                writer.quiz();
+                statusEl.textContent = `Обведите «${currentChar}» заново`;
+                statusEl.className = 'status';
+            } else {
+                try { writer.clearCanvas(); } catch (e) {}
+                statusEl.textContent = 'Очищено';
+                statusEl.className = 'status';
+            }
+        }
+    });
+
+    // --- Запуск ---
+    window.addEventListener('load', function() {
+        setTimeout(() => {
+            createWriter('你', 'animate');
+            document.getElementById('char-input').value = '你';
+        }, 100);
+    });
+
+    window.addEventListener('resize', function() {
+        if (writer) {
+            const size = getTargetSize();
+            writer.setSize(size, size);
+        }
+    });
+</script>
+</body>
+</html>
